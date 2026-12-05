@@ -11,12 +11,11 @@ android {
         }
     }
 
-    // Java and Kotlin must target the same JVM level: with Gradle 8 a mismatch
-    // fails the build. Both are stated on purpose.
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8
     }
+
     kotlinOptions {
         jvmTarget = '1.8'
     }
@@ -27,26 +26,28 @@ android {
         targetSdk 34
         versionCode 111
         versionName "6.30"
-        // AGP 8+ disables BuildConfig generation by default. We need it for
-        // BuildConfig.APPLICATION_ID in Hooker.kt and BuildConfig.EXPERIMENTAL in
-        // the app code.
     }
 
     buildFeatures {
         buildConfig true
     }
 
-    def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "release-keystore.jks"
+    // GitHub Actions provides the temporary keystore path.
+    def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
 
     signingConfigs {
         release {
-            storeFile file(keystorePath)
+            if (keystorePath != null && !keystorePath.isEmpty()) {
+                storeFile file(keystorePath)
+            }
+
             storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
             keyAlias System.getenv("ANDROID_KEY_ALIAS")
             keyPassword System.getenv("ANDROID_KEY_PASSWORD")
         }
     }
 
+    // Generate separate ARMv7 and ARM64 APKs.
     splits {
         abi {
             enable true
@@ -57,32 +58,19 @@ android {
     }
 
     buildTypes {
-    release {
-        signingConfig signingConfigs.release
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
     }
 }
 
-
+// IMPORTANT: dependencies is outside android {}.
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
-    // Material Components for Android — gives us MaterialCardView, MaterialSwitch,
-    // MaterialButton, the Material3 theme and the Material3 LinearProgressIndicator
-    // (page-progress bar). 1.12.0 is required for the current M3 progress-indicator
-    // spec: rounded track ends + gap + stop indicator are style defaults there
-    // (1.11.0 still drew square ends and no stop indicator).
-    implementation 'com.google.android.material:material:1.12.0'
 
-    // ─── WebView switcher dependencies ────────────────────────────────────
-    // RecyclerView: lists in the WebView Manager picker dialog.
+    implementation 'com.google.android.material:material:1.12.0'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
-    // core-splashscreen: controls the Android 12+ system splash screen.
-    // Without it the OEM default exit animation plays on launch (on some
-    // devices the icon visibly expands to fullscreen before the app fades
-    // in). The library + an explicit exit listener replaces that with a
-    // plain crossfade of the splash into the app's loading screen on
-    // every device. Pre-Android 12 behavior is unchanged.
     implementation 'androidx.core:core-splashscreen:1.0.1'
-    // androidx.webkit: gives us WebViewFeature.isFeatureSupported() which we
-    // use to detect whether the current WebView is new enough.
     implementation 'androidx.webkit:webkit:1.10.0'
 }
