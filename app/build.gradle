@@ -5,6 +5,12 @@ android {
     namespace 'org.webgpt.app'
     compileSdk 34
 
+    sourceSets {
+        main {
+            java.srcDirs += 'src/main/kotlin'
+        }
+    }
+
     // Java and Kotlin must target the same JVM level: with Gradle 8 a mismatch
     // fails the build. Both are stated on purpose.
     compileOptions {
