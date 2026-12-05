@@ -3,7 +3,6 @@ name: Build and Sign WePod Android APKs
 
 on:
   workflow_dispatch:
-
   push:
     branches:
       - main
@@ -25,21 +24,12 @@ jobs:
     timeout-minutes: 45
 
     env:
-      ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
       ANDROID_API_LEVEL: "34"
+      ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
 
     steps:
-
-      # -----------------------------------------------
-      # 1. Checkout source
-      # -----------------------------------------------
-
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      # -----------------------------------------------
-      # 2. Java environment
-      # -----------------------------------------------
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -47,10 +37,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # -----------------------------------------------
-      # 3. Android SDK
-      # -----------------------------------------------
-
+      # Do not request the obsolete SDK "tools" package.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -66,72 +53,25 @@ jobs:
             "platforms;android-${ANDROID_API_LEVEL}" \
             "build-tools;${ANDROID_BUILD_TOOLS_VERSION}"
 
-          echo "Installed Android SDK packages:"
-          sdkmanager --list_installed
-
-      # -----------------------------------------------
-      # 4. Gradle setup
-      # -----------------------------------------------
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Validate Gradle wrapper
+      - name: Validate project
         shell: bash
         run: |
           set -euo pipefail
 
-          if [[ ! -f gradlew ]]; then
-            echo "::error::Gradle wrapper not found"
-            exit 1
-          fi
+          test -f gradlew
+          test -f settings.gradle || test -f settings.gradle.kts
+          test -f app/build.gradle || test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
 
           chmod +x gradlew
 
-          java -version
+          echo "Checking Gradle configuration..."
           ./gradlew --version
 
-      # -----------------------------------------------
-      # 5. Validate project structure
-      # -----------------------------------------------
-
-      - name: Validate Android project
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          test -f settings.gradle || \
-          test -f settings.gradle.kts
-
-          test -f app/build.gradle || \
-          test -f app/build.gradle.kts
-
-          test -f app/src/main/AndroidManifest.xml
-
-          if [[ ! -d app/src/main/kotlin ]]; then
-            echo "::error::Kotlin source directory is missing"
-            exit 1
-          fi
-
-          echo "Kotlin source files:"
-          find app/src/main/kotlin \
-            -type f -name '*.kt' | sort
-
-          COUNT=$(find app/src/main/kotlin \
-            -type f -name '*.kt' | wc -l)
-
-          echo "Kotlin files found: $COUNT"
-
-          if [[ "$COUNT" -eq 0 ]]; then
-            echo "::error::No Kotlin source files found"
-            exit 1
-          fi
-
-      # -----------------------------------------------
-      # 6. Validate signing secrets
-      # -----------------------------------------------
-
-      - name: Validate signing configuration
+      - name: Validate signing secrets
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -148,86 +88,57 @@ jobs:
             ANDROID_KEY_PASSWORD
           do
             if [[ -z "${!name:-}" ]]; then
-              echo "::error::Missing required secret: $name"
+              echo "::error::Missing GitHub secret: $name"
               exit 1
             fi
           done
 
-          echo "All signing secrets are configured."
+          echo "Signing secrets are configured."
 
-      # -----------------------------------------------
-      # 7. Decode release keystore
-      # -----------------------------------------------
-
-      - name: Decode Android release keystore
+      - name: Decode release keystore
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
 
-          KEYSTORE="$GITHUB_WORKSPACE/app/release-keystore.jks"
+          KEYSTORE="$RUNNER_TEMP/wepod-release.jks"
 
           printf '%s' "$ANDROID_KEYSTORE_BASE64" \
             | base64 --decode > "$KEYSTORE"
 
-          if [[ ! -s "$KEYSTORE" ]]; then
-            echo "::error::Invalid or empty keystore"
-            exit 1
-          fi
-
+          test -s "$KEYSTORE"
           chmod 600 "$KEYSTORE"
+
+          keytool -list \
+            -keystore "$KEYSTORE" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD"
 
           echo "ANDROID_KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
 
-          echo "Release keystore prepared."
-
-      # -----------------------------------------------
-      # 8. Build signed release APKs
-      # -----------------------------------------------
-
-      - name: Build Android release APKs
+      - name: Build signed ARM APKs
         shell: bash
         env:
-          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/app/release-keystore.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          set -uo pipefail
+          set -euo pipefail
 
           LOG="$RUNNER_TEMP/wepod-build.log"
 
-          echo "Starting WePod release build..."
+          echo "Building WePod release APKs..."
 
           ./gradlew \
             --no-daemon \
             --stacktrace \
             --console=plain \
-            --warning-mode all \
             clean \
             :app:assembleRelease \
             2>&1 | tee "$LOG"
 
-          RESULT=${PIPESTATUS[0]}
-
-          if [[ "$RESULT" -ne 0 ]]; then
-            echo "::error::Gradle release build failed"
-
-            echo "===== Compiler diagnostics ====="
-
-            grep -n -E \
-              '(^e: |^w: |error:|What went wrong|FAILED|Unresolved reference)' \
-              "$LOG" || true
-
-            exit "$RESULT"
-          fi
-
-          echo "Gradle build completed successfully."
-
-      # -----------------------------------------------
-      # 9. Preserve build diagnostics
-      # -----------------------------------------------
+          echo "Release build completed."
 
       - name: Upload build diagnostics
         if: always()
@@ -238,17 +149,12 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # -----------------------------------------------
-      # 10. Verify and collect architecture APKs
-      # -----------------------------------------------
-
-      - name: Verify and collect APKs
+      - name: Verify and collect ARM APKs
         shell: bash
         run: |
           set -euo pipefail
 
           APK_DIR="app/build/outputs/apk/release"
-
           BUILD_TOOLS="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS_VERSION"
 
           APKSIGNER="$BUILD_TOOLS/apksigner"
@@ -260,9 +166,8 @@ jobs:
 
           mkdir -p dist
 
-          echo "Available release APKs:"
-          find "$APK_DIR" -maxdepth 1 \
-            -type f -name '*.apk' -print
+          echo "Generated APK files:"
+          find "$APK_DIR" -type f -name '*.apk' -print
 
           collect_apk() {
             local ABI="$1"
@@ -270,17 +175,12 @@ jobs:
             local MATCHES=()
 
             mapfile -t MATCHES < <(
-              find "$APK_DIR" \
-                -maxdepth 1 \
-                -type f \
-                -name '*.apk' \
-                -print \
+              find "$APK_DIR" -type f -name '*.apk' \
                 | grep -F -- "$ABI" || true
             )
 
             if [[ "${#MATCHES[@]}" -ne 1 ]]; then
-              echo "::error::Expected exactly one APK for $ABI"
-              echo "Found: ${#MATCHES[@]}"
+              echo "::error::Expected one APK for $ABI; found ${#MATCHES[@]}"
               exit 1
             fi
 
@@ -288,15 +188,13 @@ jobs:
 
             cp "$INPUT" "dist/$OUTPUT"
 
-            echo "Checking $OUTPUT"
+            echo "Verifying $OUTPUT..."
 
-            # Verify APK signature
             "$APKSIGNER" verify \
               --verbose \
               --print-certs \
               "dist/$OUTPUT"
 
-            # Verify application ID
             local BADGING
             BADGING="$("$AAPT" dump badging "dist/$OUTPUT")"
 
@@ -307,7 +205,7 @@ jobs:
               exit 1
             fi
 
-            echo "Verified: $OUTPUT"
+            echo "Verified $OUTPUT"
           }
 
           collect_apk \
@@ -318,26 +216,14 @@ jobs:
             "arm64-v8a" \
             "wepod-arm64-v8a-release.apk"
 
-      # -----------------------------------------------
-      # 11. Generate SHA-256 checksums
-      # -----------------------------------------------
-
-      - name: Generate checksums
+      - name: Generate SHA256 checksums
         shell: bash
         run: |
           set -euo pipefail
 
           cd dist
-
           sha256sum *.apk > SHA256SUMS.txt
-
           cat SHA256SUMS.txt
-
-          ls -lh
-
-      # -----------------------------------------------
-      # 12. Upload ARMv7 APK
-      # -----------------------------------------------
 
       - name: Upload ARMv7 APK
         uses: actions/upload-artifact@v4
@@ -349,10 +235,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # -----------------------------------------------
-      # 13. Upload ARM64 APK
-      # -----------------------------------------------
-
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
@@ -363,13 +245,8 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # -----------------------------------------------
-      # 14. Cleanup sensitive files
-      # -----------------------------------------------
-
-      - name: Cleanup release keystore
+      - name: Cleanup signing keystore
         if: always()
         shell: bash
         run: |
-          rm -f "$GITHUB_WORKSPACE/app/release-keystore.jks"
-          echo "Temporary release keystore removed."
+          rm -f "$RUNNER_TEMP/wepod-release.jks"
