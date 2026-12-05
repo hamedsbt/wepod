@@ -131,17 +131,42 @@ jobs:
       # 7. Build release APKs
       # ------------------------------------------------
 
-      - name: Build Android release APKs
-        run: |
-          set -euo pipefail
 
+      - name: Build Android release APKs
+        shell: bash
+        run: |
+          set -uo pipefail
+      
           ./gradlew \
             --no-daemon \
             --stacktrace \
-            --build-cache \
+            --info \
+            --console=plain \
+            --warning-mode all \
             clean \
-            :app:assembleRelease
-
+            :app:assembleRelease \
+            2>&1 | tee "$RUNNER_TEMP/wepod-build.log"
+      
+          result=${PIPESTATUS[0]}
+      
+          if [ "$result" -ne 0 ]; then
+            echo "::error::Android release build failed"
+      
+            echo "===== Kotlin compiler diagnostics ====="
+            grep -n -E '(^e: |^w: |error:|What went wrong|FAILED)' \
+              "$RUNNER_TEMP/wepod-build.log" || true
+      
+            exit "$result"
+          fi
+      
+      - name: Upload build diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WePod-Build-Logs
+          path: ${{ runner.temp }}/wepod-build.log
+          if-no-files-found: ignore
+          retention-days: 7
       # ------------------------------------------------
       # 8. Sign ARMv7 and ARM64 separately
       # ------------------------------------------------
