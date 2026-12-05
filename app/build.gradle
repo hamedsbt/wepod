@@ -36,14 +36,14 @@ android {
         buildConfig true
     }
 
-    // CI decodes the base64 keystore to app/release-keystore.jks.
+    def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "release-keystore.jks"
+
     signingConfigs {
         release {
-            def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH") ?: "release-keystore.jks"
             storeFile file(keystorePath)
-            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: ""
-            keyAlias System.getenv("ANDROID_KEY_ALIAS") ?: ""
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: ""
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
         }
     }
 
@@ -57,36 +57,11 @@ android {
     }
 
     buildTypes {
-        release {
-            minifyEnabled true
-            shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
-            buildConfigField "boolean", "EXPERIMENTAL", "false"
-        }
-        debug {
-            signingConfig signingConfigs.debug
-            // v6.24.31: debuggable=false — a debuggable APK is JIT-only and
-            // never AOT-compiled, which slowed the whole UI thread in every
-            // experimental so far (part of the "slower than Chrome"
-            // report). This keeps the debug KEY (installs over previous
-            // experimentals) while letting ART compile the app properly.
-            // Consequence: BuildConfig.DEBUG becomes false, so debug-only
-            // behaviors (chrome://inspect, console mirroring) are keyed on
-            // BuildConfig.EXPERIMENTAL instead.
-            debuggable false
-            buildConfigField "boolean", "EXPERIMENTAL", "true"
-        }
-    }
-
-    // AGP 8+ adds a "Dependency metadata" block to the APK signing block.
-    // F-Droid's scanner rejects this as an unknown extra signing block.
-    // Disable it so the APK can pass F-Droid's binary scan.
-    dependenciesInfo {
-        includeInApk = false
-        includeInBundle = false
+    release {
+        signingConfig signingConfigs.release
     }
 }
+
 
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
