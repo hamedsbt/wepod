@@ -57,12 +57,17 @@ android {
         }
     }
 
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release
-            minifyEnabled false
-        }
-    }
+	buildTypes {
+		debug {
+		    buildConfigField "boolean", "EXPERIMENTAL", "true"
+		}
+
+		release {
+		    buildConfigField "boolean", "EXPERIMENTAL", "false"
+		    signingConfig signingConfigs.release
+		    minifyEnabled false
+		}
+	}
 }
 
 // IMPORTANT: dependencies is outside android {}.
