@@ -12,7 +12,7 @@ object SiteConfig {
     /** The site's own host. Offline text, "sign-in finished" rule and the site host list build on it. */
     const val HOME_HOST = "pod.ir"
 
-    const val HOME_URL = "https://$HOME_HOST/"
+    const val HOME_URL = "https://web.wepod.ir/landing"
 
     /** Tag of every log line the app writes. */
     const val LOG_TAG = "WebGPTApp"
