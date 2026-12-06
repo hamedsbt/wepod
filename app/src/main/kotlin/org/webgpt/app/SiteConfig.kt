@@ -1,6 +1,7 @@
 package org.webgpt.app
 
 import android.webkit.WebView
+import java.util.Locale
 
 /**
  * Everything that ties the app to one website. Porting the app to another
