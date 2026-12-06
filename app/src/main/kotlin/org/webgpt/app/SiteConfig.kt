@@ -10,7 +10,7 @@ import java.util.Locale
 object SiteConfig {
 
     /** The site's own host. Offline text, "sign-in finished" rule and the site host list build on it. */
-    const val HOME_HOST = "pod.ir"
+    const val HOME_HOST = "web.wepod.ir"
 
     const val HOME_URL = "https://web.wepod.ir/landing"
 
