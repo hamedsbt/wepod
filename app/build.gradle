@@ -36,16 +36,17 @@ android {
     def keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
 
     signingConfigs {
-        release {
-            if (keystorePath != null && !keystorePath.isEmpty()) {
-                storeFile file(keystorePath)
-            }
-
-            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
-            keyAlias System.getenv("ANDROID_KEY_ALIAS")
-            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
-        }
-    }
+	    release {
+	        if (keystorePath != null && !keystorePath.isEmpty()) {
+	            storeFile file(keystorePath)
+	        }
+	
+	        storeType "PKCS12"
+	        storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+	        keyAlias System.getenv("ANDROID_KEY_ALIAS")
+	        keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+	    }
+	}
 
     // Generate separate ARMv7 and ARM64 APKs.
     splits {
