@@ -21,7 +21,7 @@
     <color name="md_errorContainer">#FFDAD6</color>
     <color name="md_onErrorContainer">#93000A</color>
 
-    <color name="md_background">#FCFCFC</color>
+    <color name="md_background">#0bc385</color>
     <color name="md_onBackground">#181C20</color>
 
     <color name="md_surface">#FCFCFC</color>
