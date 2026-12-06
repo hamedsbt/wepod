@@ -37,7 +37,6 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # Do not request the obsolete SDK "tools" package.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -55,6 +54,26 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Determine application version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="0.0.0-${GITHUB_RUN_NUMBER}"
+          fi
+
+          if [[ -z "$VERSION" ]]; then
+            echo "::error::Could not determine application version"
+            exit 1
+          fi
+
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+
+          echo "Application version: $VERSION"
 
       - name: Validate project
         shell: bash
@@ -210,11 +229,11 @@ jobs:
 
           collect_apk \
             "armeabi-v7a" \
-            "wepod-armv7-release.apk"
+            "WepodWeb-arm7-signed_v${APP_VERSION}.apk"
 
           collect_apk \
             "arm64-v8a" \
-            "wepod-arm64-v8a-release.apk"
+            "WepodWeb-arm64-signed_v${APP_VERSION}.apk"
 
       - name: Generate SHA256 checksums
         shell: bash
@@ -228,9 +247,9 @@ jobs:
       - name: Upload ARMv7 APK
         uses: actions/upload-artifact@v4
         with:
-          name: WePod-Android-ARMv7
+          name: WepodWeb-ARMv7-v${{ env.APP_VERSION }}
           path: |
-            dist/wepod-armv7-release.apk
+            dist/WepodWeb-arm7-signed_v${{ env.APP_VERSION }}.apk
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
@@ -238,9 +257,9 @@ jobs:
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@v4
         with:
-          name: WePod-Android-ARM64
+          name: WepodWeb-ARM64-v${{ env.APP_VERSION }}
           path: |
-            dist/wepod-arm64-v8a-release.apk
+            dist/WepodWeb-arm64-signed_v${{ env.APP_VERSION }}.apk
             dist/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 30
